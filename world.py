@@ -1,4 +1,6 @@
 from langchain_core.tools import tool
+import json
+import os
 
 # ==========================================
 # STATO DEL MONDO CONDIVISO
@@ -19,6 +21,34 @@ calderone = {
     "mescolato": 0,           # Contatore di quante volte è stato mescolato
     "stato": "in_preparazione"
 }
+
+# ==========================================
+# GESTIONE MEMORIA A LUNGO TERMINE (JSON)
+# ==========================================
+MEMORIA_FILE = "memoria.json"
+
+def _carica_memoria() -> dict:
+    if not os.path.exists(MEMORIA_FILE):
+        return {}
+    try:
+        with open(MEMORIA_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+def _salva_memoria(dati: dict):
+    with open(MEMORIA_FILE, "w", encoding="utf-8") as f:
+        json.dump(dati, f, indent=2, ensure_ascii=False)
+
+def ottieni_memoria_formattata() -> str:
+    """Funzione Python pura (istantanea): restituisce i ricordi per il System Prompt."""
+    mem = _carica_memoria()
+    if not mem:
+        return ""
+    righe = ["\nTACCUINO DEI RICORDI (Preferenze e note memorizzate con il compagno):"]
+    for k, v in mem.items():
+        righe.append(f"- {k}: {v}")
+    return "\n".join(righe)
 
 
 # ==========================================
@@ -110,6 +140,34 @@ def mescola_calderone(volte: int = 1) -> str:
     
     calderone["mescolato"] += volte
     return f"Hai mescolato il calderone per {volte} volta/e. Conteggio totale mescolate: {calderone['mescolato']}."
+
+@tool
+def memorizza_informazione(chiave: str, informazione: str) -> str:
+    """Salva stabilmente un'informazione, preferenza, soprannome o regola detta dall'utente nel taccuino di memoria a lungo termine.
+    Argomenti:
+        chiave: identificativo sintetico (es. 'soprannome', 'allergia', 'stile_comunicazione', 'regola_ricetta').
+        informazione: il dettaglio da ricordare per il futuro (es. 'L\\'utente vuole essere chiamato Capo').
+    """
+    mem = _carica_memoria()
+    chiave_pulita = chiave.strip().lower().replace(" ", "_")
+    mem[chiave_pulita] = informazione.strip()
+    _salva_memoria(mem)
+    return f"Memorizzato con successo nel taccuino: [{chiave_pulita}] -> '{informazione.strip()}'."
+
+
+@tool
+def cancella_informazione(chiave: str) -> str:
+    """Rimuove un'informazione precedentemente memorizzata nel taccuino.
+    Argomenti:
+        chiave: la chiave dell'informazione da dimenticare (es. 'soprannome').
+    """
+    mem = _carica_memoria()
+    chiave_pulita = chiave.strip().lower().replace(" ", "_")
+    if chiave_pulita in mem:
+        del mem[chiave_pulita]
+        _salva_memoria(mem)
+        return f"Informazione [{chiave_pulita}] rimossa dal taccuino."
+    return f"Nessun ricordo trovato con la chiave '{chiave_pulita}'."
 
 
 @tool

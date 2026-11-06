@@ -3,4 +3,4 @@
 sudo systemctl stop ollama 2>/dev/null || pkill -9 -f llama-server 2>/dev/null
 
 # Avvia l'agente
-python app.py
+python server.py
