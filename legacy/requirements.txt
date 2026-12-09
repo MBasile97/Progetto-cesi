@@ -1,0 +1,14 @@
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu124
+llama-cpp-python
+huggingface-hub[cli]
+nvidia-cuda-runtime-cu12
+nvidia-cublas-cu12
+langgraph
+langchain-core
+faster-whisper
+av<19
+piper-tts
+fastapi
+uvicorn
+python-multipart
+edge-tts

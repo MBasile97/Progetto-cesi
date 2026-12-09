@@ -9,10 +9,10 @@ from typing import List, Dict, Any, Tuple
 from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import Response
 import uvicorn
+import edge_tts
 
 from llama_cpp import Llama
 from faster_whisper import WhisperModel
-from piper.voice import PiperVoice
 
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, ToolMessage
 from langchain_core.utils.function_calling import convert_to_openai_tool
@@ -36,19 +36,21 @@ from world import (
 # ==========================================
 # ⚙️ CONFIGURAZIONE PARAMETRI
 # ==========================================
-TEMPO_INATTIVITA_SECONDI = 20  # Soglia di silenzio
+TEMPO_INATTIVITA_SECONDI = 20
+VOICE_NAME = "it-IT-DiegoNeural"  # Voce neurale italiana (maschile naturale)
+VOCABOLARIO_ALCHEMICO = (
+    "Laboratorio alchemico, calderone, fuoco spento, basso, medio, alto, "
+    "lacrima di fenice, polvere di stelle, radice di mandragora, zanna di serpente, "
+    "dispensa, pozione della visione astrale, mescolare, alchimista, ricetta."
+)
 
 # ==========================================
-# 1. SETUP MODELLI (STT, LLM, TTS)
+# 1. SETUP MODELLI (STT, LLM)
 # ==========================================
-print("⏳ Inizializzazione Whisper (STT) su CPU...")
-whisper_stt = WhisperModel("base", device="cpu", compute_type="int8")
-print("✅ Whisper pronto!")
-
-print("⏳ Caricamento voce Piper (TTS)...")
-piper_model_path = "voices/it_IT-riccardo-x_low.onnx"
-piper_voice = PiperVoice.load(piper_model_path)
-print("✅ Piper pronto!")
+print("⏳ Inizializzazione Whisper (STT 'small') su CPU...")
+# Modello 'small': circa 244M parametri, altissima precisione in italiano
+whisper_stt = WhisperModel("small", device="cpu", compute_type="int8")
+print("✅ Whisper 'small' pronto!")
 
 print("⏳ Caricamento di Qwen 3.8 27B sulla RTX A4000...")
 llm = Llama(
@@ -108,7 +110,6 @@ def call_model(state: MessagesState):
     all_messages = state["messages"]
     recent_messages = all_messages[-6:] if len(all_messages) > 6 else all_messages
 
-    # Lettura automatica e istantanea dei ricordi (0 token sprecati in tool call!)
     memoria_testo = ottieni_memoria_formattata()
     system_prompt_dinamico = BASE_SYSTEM_PROMPT + memoria_testo
 
@@ -211,10 +212,25 @@ agent_app = builder.compile(checkpointer=memory)
 THREAD_CONFIG = {"configurable": {"thread_id": "sessione_push_to_talk"}}
 
 # ==========================================
-# 3. HELPER: ESECUZIONE TURNO E SINTESI AUDIO
+# 3. HELPER: SINTESI VOCALE NEURALE (EDGE-TTS)
 # ==========================================
-def process_agent_turn(input_message: str) -> Tuple[bytes, str, List[str]]:
-    """Esegue il grafo LangGraph per un messaggio e genera l'audio con Piper."""
+async def generate_speech_audio(text: str) -> bytes:
+    """Genera audio neurale realistico con edge-tts."""
+    clean_voice_text = re.sub(r"[\*\_#\n]", " ", text)
+    clean_voice_text = re.sub(r"[^\w\s\.,!\?']", "", clean_voice_text).strip()
+    if not clean_voice_text:
+        clean_voice_text = "D'accordo."
+
+    communicate = edge_tts.Communicate(clean_voice_text, VOICE_NAME)
+    audio_stream = io.BytesIO()
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            audio_stream.write(chunk["data"])
+    return audio_stream.getvalue()
+
+
+def process_agent_turn(input_message: str) -> Tuple[str, List[str]]:
+    """Esegue il grafo LangGraph per un messaggio."""
     final_reply = ""
     executed_tools = []
 
@@ -233,29 +249,7 @@ def process_agent_turn(input_message: str) -> Tuple[bytes, str, List[str]]:
                     print(f"⚙️ [Tool]: {tc['name']}({tc['args']})")
 
     print(f"🤖 [Risposta Agente]: {final_reply}")
-
-    # Sintesi Vocale con Piper
-    clean_voice_text = re.sub(r"[\*\_#\n]", " ", final_reply)
-    clean_voice_text = re.sub(r"[^\w\s\.,!\?']", "", clean_voice_text).strip()
-    if not clean_voice_text:
-        clean_voice_text = "D'accordo."
-
-    wav_buffer = io.BytesIO()
-    with wave.open(wav_buffer, "wb") as wav_file:
-        if hasattr(piper_voice, "synthesize_wav"):
-            piper_voice.synthesize_wav(clean_voice_text, wav_file)
-        else:
-            wav_file.setframerate(getattr(piper_voice.config, "sample_rate", 22050))
-            wav_file.setsampwidth(2)
-            wav_file.setnchannels(1)
-            for chunk in piper_voice.synthesize(clean_voice_text):
-                if hasattr(chunk, "audio_int16_bytes"):
-                    wav_file.writeframes(chunk.audio_int16_bytes)
-                elif isinstance(chunk, bytes):
-                    wav_file.writeframes(chunk)
-    wav_bytes = wav_buffer.getvalue()
-
-    return wav_bytes, final_reply, executed_tools
+    return final_reply, executed_tools
 
 
 # ==========================================
@@ -265,13 +259,19 @@ app = FastAPI(title="Alchemist HAT Voice Server")
 
 @app.post("/chat_voice")
 async def chat_voice(audio_file: UploadFile = File(...)):
-    """Riceve l'audio dell'utente, trascrive con Whisper, genera risposta e restituisce WAV."""
+    """Riceve l'audio dell'utente, trascrive con Whisper 'small' + vocabolario, genera risposta e audio neurale."""
     audio_bytes = await audio_file.read()
     temp_wav_in = f"/tmp/input_{uuid.uuid4().hex}.wav"
     with open(temp_wav_in, "wb") as f:
         f.write(audio_bytes)
 
-    segments, _ = whisper_stt.transcribe(temp_wav_in, language="it")
+    # Trascrizione con Whisper 'small' guidato dal contesto alchemico
+    segments, _ = whisper_stt.transcribe(
+        temp_wav_in,
+        language="it",
+        beam_size=5,
+        initial_prompt=VOCABOLARIO_ALCHEMICO
+    )
     user_text = " ".join([s.text for s in segments]).strip()
     if os.path.exists(temp_wav_in):
         os.remove(temp_wav_in)
@@ -280,7 +280,10 @@ async def chat_voice(audio_file: UploadFile = File(...)):
     if not user_text:
         return Response(content=b"", status_code=204)
 
-    wav_bytes, final_reply, executed_tools = process_agent_turn(user_text)
+    final_reply, executed_tools = process_agent_turn(user_text)
+
+    # Sintesi vocale neurale realistica
+    audio_bytes_out = await generate_speech_audio(final_reply)
 
     safe_user = user_text.replace("\r", " ").replace("\n", " ").encode("utf-8").decode("latin-1", "ignore")
     safe_reply = final_reply.replace("\r", " ").replace("\n", " ").encode("utf-8").decode("latin-1", "ignore")
@@ -291,12 +294,12 @@ async def chat_voice(audio_file: UploadFile = File(...)):
         "X-Agent-Reply": safe_reply,
         "X-Tools-Used": safe_tools
     }
-    return Response(content=wav_bytes, media_type="audio/wav", headers=headers)
+    return Response(content=audio_bytes_out, media_type="audio/mpeg", headers=headers)
 
 
 @app.post("/proactive_scaffold")
 async def proactive_scaffold():
-    """Innescato dopo inattività: consulta il calderone e stimola l'utente con uno scaffolding mirato."""
+    """Innescato dopo inattività: consulta il calderone e stimola l'utente con scaffolding vocale."""
     print(f"\n⏳ [Richiesta di Proattività ricevuta: inattività di {TEMPO_INATTIVITA_SECONDI}s]")
     stato_attuale = guarda_calderone.invoke({})
     
@@ -309,7 +312,8 @@ async def proactive_scaffold():
         f"cosa dice il ricettario per il prossimo passo. Non essere pressante."
     )
 
-    wav_bytes, final_reply, executed_tools = process_agent_turn(messaggio_evento)
+    final_reply, executed_tools = process_agent_turn(messaggio_evento)
+    audio_bytes_out = await generate_speech_audio(final_reply)
 
     safe_reply = final_reply.replace("\r", " ").replace("\n", " ").encode("utf-8").decode("latin-1", "ignore")
     safe_tools = ", ".join(executed_tools).replace("\r", " ").replace("\n", " ").encode("utf-8").decode("latin-1", "ignore")
@@ -318,7 +322,7 @@ async def proactive_scaffold():
         "X-Agent-Reply": safe_reply,
         "X-Tools-Used": safe_tools
     }
-    return Response(content=wav_bytes, media_type="audio/wav", headers=headers)
+    return Response(content=audio_bytes_out, media_type="audio/mpeg", headers=headers)
 
 
 if __name__ == "__main__":
