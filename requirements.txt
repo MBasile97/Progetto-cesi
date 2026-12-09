@@ -11,3 +11,4 @@ piper-tts
 fastapi
 uvicorn
 python-multipart
+edge-tts
