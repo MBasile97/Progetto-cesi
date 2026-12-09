@@ -1,14 +1,17 @@
---extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu124
-llama-cpp-python
-huggingface-hub[cli]
-nvidia-cuda-runtime-cu12
-nvidia-cublas-cu12
+# Dipendenze dell'agente (le dipendenze della vecchia demo sono in legacy/requirements.txt)
+
+# Orchestrazione delle 4 fasi
 langgraph
-langchain-core
-faster-whisper
-av<19
-piper-tts
+pydantic
+
+# LLM: client per Ollama (il modello si sceglie dopo il benchmark)
+ollama
+
+# Server verso Unity (FastAPI + WebSocket)
 fastapi
-uvicorn
-python-multipart
-edge-tts
+uvicorn[standard]
+
+# Riconoscimento vocale
+faster-whisper
+
+# Sintesi vocale: da decidere (edge-tts è in cloud, piper-tts è locale)

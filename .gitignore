@@ -1,5 +1,15 @@
+# Ambiente Python
 venv/
-*.gguf
 __pycache__/
 .env
+
+# Modelli e voci (file grandi, si scaricano a parte)
+*.gguf
 voices/
+.cache/
+
+# Documenti di lavoro (bozze, restano fuori da git)
+Doc/
+
+# Log delle sessioni sperimentali
+logs/
