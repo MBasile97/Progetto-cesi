@@ -1,0 +1,43 @@
+{
+  "_note": "PROVISIONAL (dummy) data taken from 'Scenari - Analisi e proposta'. To be replaced with the final data of the Unity room.",
+  "structure": {
+    "description": "Machine room. The operator stands in the middle of a 4x4 m room with three panels on three walls. Elements have no labels or numbers: they are described by color and position.",
+    "warning_lights": {
+      "panel": "left panel",
+      "order_left_to_right": ["red", "orange", "yellow", "green", "blue", "white"],
+      "possible_states": ["off", "fixed (steadily on)", "blinking slow", "blinking fast"]
+    },
+    "pressure_gauges": {
+      "panel": "right panel",
+      "gauges": ["left", "center", "right"],
+      "zones": {
+        "green": "low values, normal",
+        "yellow": "intermediate values",
+        "red": "high values, danger"
+      }
+    },
+    "controls": {
+      "panel": "front panel",
+      "levers": ["red", "light blue", "dark blue", "green", "yellow"],
+      "lever_positions": ["up", "down"],
+      "other": ["confirm button", "integrity bar (starts at 100%, -5% for each error)", "progress lights for the operator and for the technician"]
+    }
+  },
+  "rules": [
+    "Steadily lit (fixed) warning lights indicate normal operation: only blinking lights matter for the diagnosis."
+  ],
+  "faults": [
+    {"id": "G1",  "light_color": "red",    "blink_speed": "fast", "gauge": "left",   "zone": "red",    "circuit": "A", "procedure": "Lower the red lever, then the yellow lever."},
+    {"id": "G2",  "light_color": "red",    "blink_speed": "slow", "gauge": "left",   "zone": "red",    "circuit": "B", "procedure": "Lower the yellow lever, then the red lever."},
+    {"id": "G3",  "light_color": "orange", "blink_speed": "slow", "gauge": "left",   "zone": "yellow", "circuit": "C", "procedure": "Lower the light blue lever."},
+    {"id": "G4",  "light_color": "orange", "blink_speed": "fast", "gauge": "left",   "zone": "yellow", "circuit": "D", "procedure": "Lower the red lever, then the dark blue lever."},
+    {"id": "G5",  "light_color": "orange", "blink_speed": "slow", "gauge": "right",  "zone": "red",    "circuit": "E", "procedure": "Lower the green lever, then the light blue lever."},
+    {"id": "G6",  "light_color": "green",  "blink_speed": "slow", "gauge": "right",  "zone": "yellow", "circuit": "H", "procedure": "Lower the dark blue lever."},
+    {"id": "G7",  "light_color": "orange", "blink_speed": "slow", "gauge": "center", "zone": "yellow", "circuit": "F", "procedure": "If the center gauge is in the yellow zone, lower the green lever; otherwise lower the yellow lever."},
+    {"id": "G8",  "light_color": "blue",   "blink_speed": "fast", "gauge": "center", "zone": "yellow", "circuit": "G", "procedure": "Lower the dark blue lever, then the green lever."},
+    {"id": "G9",  "light_color": "blue",   "blink_speed": "fast", "gauge": "right",  "zone": "yellow", "circuit": "I", "procedure": "Lower the light blue lever, then the red lever."},
+    {"id": "G10", "light_color": "green",  "blink_speed": "slow", "gauge": "right",  "zone": "red",    "circuit": "J", "procedure": "Lower the green lever."},
+    {"id": "G11", "light_color": "yellow", "blink_speed": "fast", "gauge": "center", "zone": "red",    "circuit": "K", "procedure": "Lower the yellow lever, then the dark blue lever."},
+    {"id": "G12", "light_color": "white",  "blink_speed": "slow", "gauge": "center", "zone": "red",    "circuit": "L", "procedure": "Lower the red lever, then the green lever."}
+  ]
+}
